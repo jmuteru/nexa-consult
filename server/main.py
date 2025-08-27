@@ -1,5 +1,5 @@
 
-from fastapi import FastAPI, UploadFile, File, HTTPException, BackgroundTasks
+from fastapi import FastAPI, UploadFile, File, HTTPException, BackgroundTasks, Form
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from typing import List, Optional, Dict
@@ -51,6 +51,11 @@ class Interview(BaseModel):
     # Public URL (relative to API root) to stream the uploaded audio/video
     # This is set when the file is saved and used by the frontend player.
     audio_url: Optional[str] = None
+    # simple metadata captured from the upload form
+    candidateName: Optional[str] = None
+    position: Optional[str] = None
+    interviewer: Optional[str] = None
+    duration: Optional[int] = None
 
 DB: Dict[str, Interview] = {}
 
@@ -62,7 +67,13 @@ SAMPLE_TRANSCRIPT = _load_sample(os.path.join(os.path.dirname(__file__), "sample
 SAMPLE_ANALYSIS = _load_sample(os.path.join(os.path.dirname(__file__), "sample_analysis.json"))
 
 @app.post("/api/interviews/upload", response_model=Interview)
-async def upload_interview(file: UploadFile = File(...)):
+async def upload_interview(
+    file: UploadFile = File(...),
+    candidateName: Optional[str] = Form(default=None),
+    position: Optional[str] = Form(default=None),
+    interviewer: Optional[str] = Form(default=None),
+    duration: Optional[int] = Form(default=None),
+):
     ext = os.path.splitext(file.filename)[1].lower()
     allowed = {".mp3", ".wav", ".mp4", ".mov"}
     if ext not in allowed:
@@ -84,6 +95,10 @@ async def upload_interview(file: UploadFile = File(...)):
         status="uploaded",
         # Point to the just-saved file so the client can play it back
         audio_url=f"/media/{stored_name}",
+        candidateName=candidateName,
+        position=position,
+        interviewer=interviewer,
+        duration=duration,
     )
     DB[file_id] = interview
     return interview

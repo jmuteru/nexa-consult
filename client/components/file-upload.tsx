@@ -30,19 +30,18 @@ const DetailsSchema = z.object({
   candidateName: z
     .string()
     .trim()
-    .min(2, { message: "Candidate name must be at least 2 characters" })
-    .max(100, { message: "Candidate name is too long" }),
+    .min(2, { message: "candidate name is required (min 2 characters)" })
+    .max(100, { message: "candidate name is too long" }),
   position: z
     .string()
     .trim()
-    .max(100, { message: "Position is too long" })
-    .optional()
-    .or(z.literal("")),
+    .min(2, { message: "position is required (min 2 characters)" })
+    .max(100, { message: "position is too long" }),
   interviewer: z
     .string()
     .trim()
-    .min(2, { message: "Interviewer name must be at least 2 characters" })
-    .max(100, { message: "Interviewer name is too long" }),
+    .min(2, { message: "interviewer name is required (min 2 characters)" })
+    .max(100, { message: "interviewer name is too long" }),
 })
 
 type DetailsForm = z.infer<typeof DetailsSchema>
@@ -119,6 +118,34 @@ export function FileUpload({ onClose }: FileUploadProps) {
     }
   }
 
+  // read duration metadata from the file using a temporary media element
+  const getMediaDuration = (file: File): Promise<number | undefined> => {
+    return new Promise((resolve) => {
+      try {
+        const url = URL.createObjectURL(file)
+        const isVideo = file.type.startsWith("video/")
+        const media = document.createElement(isVideo ? "video" : "audio")
+        media.preload = "metadata"
+        media.src = url
+        const cleanup = () => {
+          URL.revokeObjectURL(url)
+          media.remove()
+        }
+        media.onloadedmetadata = () => {
+          const seconds = isFinite(media.duration) ? Math.round(media.duration) : undefined
+          cleanup()
+          resolve(seconds)
+        }
+        media.onerror = () => {
+          cleanup()
+          resolve(undefined)
+        }
+      } catch {
+        resolve(undefined)
+      }
+    })
+  }
+
   const handleUpload = async (details: DetailsForm) => {
     if (files.length === 0) {
       toast({
@@ -134,9 +161,14 @@ export function FileUpload({ onClose }: FileUploadProps) {
       try {
         // visual progress simulation while POSTing
         simulateUpload(uploadFile.id)
-        const interview = await uploadInterview(uploadFile.file)
-        // In a real API, we'd POST metadata with the file; for now, we just log success for UX feedback.
-        console.debug("Uploaded interview with metadata:", { interviewId: interview.id, details })
+        const duration = await getMediaDuration(uploadFile.file)
+        const interview = await uploadInterview(uploadFile.file, {
+          candidateName: details.candidateName,
+          position: details.position,
+          interviewer: details.interviewer,
+          duration,
+        })
+        console.debug("uploaded interview with metadata:", { interviewId: interview.id, details, duration })
         await startTranscription(interview.id)
         // refetch interviews list
         await queryClient.invalidateQueries({ queryKey: ["interviews"] })

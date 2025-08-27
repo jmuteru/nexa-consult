@@ -21,9 +21,18 @@ export async function listInterviews(): Promise<Interview[]> {
   return data.map((d) => mapBackendInterviewToFrontend(d))
 }
 
-export async function uploadInterview(file: File): Promise<Interview> {
+export async function uploadInterview(
+  file: File,
+  metadata?: { candidateName: string; position: string; interviewer: string; duration?: number },
+): Promise<Interview> {
   const formData = new FormData()
   formData.append("file", file)
+  if (metadata) {
+    formData.append("candidateName", metadata.candidateName)
+    formData.append("position", metadata.position)
+    formData.append("interviewer", metadata.interviewer)
+    if (typeof metadata.duration === "number") formData.append("duration", String(metadata.duration))
+  }
   const res = await fetch(`${API_BASE_URL}/api/interviews/upload`, { method: "POST", body: formData })
   if (!res.ok) throw new Error(await res.text())
   const data = await res.json()
@@ -38,7 +47,7 @@ export async function getInterview(interviewId: string): Promise<{ interview: In
   const data = await http<any>(`/api/interviews/${interviewId}`)
   const interview = mapBackendInterviewToFrontend(data)
   const transcript = data.transcript ? buildTranscriptFromBackend(interview.id, data.transcript) : null
-  const analysis = data.analysis ? buildAnalysisFromBackend(interview.id, data.analysis) : null
+  const analysis = data.analysis ? buildAnalysisFromBackend(interview.id, data.analysis, data.transcript) : null
   return { interview, transcript, analysis }
 }
 
